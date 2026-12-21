@@ -1,5 +1,8 @@
 import { create } from "zustand";
-import { setConversationState } from "#/utils/conversation-local-storage";
+import {
+  getConversationState,
+  setConversationState,
+} from "#/utils/conversation-local-storage";
 
 interface FilesTabState {
   selectedPath: string | null;
@@ -32,14 +35,14 @@ interface FilesTabState {
   ) => void;
 }
 
-function withOpenedPath(
-  openPaths: string[],
-  path: string,
-  sameConversation: boolean,
-): string[] {
-  if (!sameConversation) return [path];
+function withOpenedPath(openPaths: string[], path: string): string[] {
   if (openPaths.includes(path)) return openPaths;
   return [...openPaths, path];
+}
+
+function readPersistedOpenPaths(conversationId: string | null): string[] {
+  if (!conversationId) return [];
+  return getConversationState(conversationId).filesTabOpenPaths ?? [];
 }
 
 function selectNeighborAfterClose(
@@ -83,31 +86,25 @@ export const useFilesTabStore = create<FilesTabState>((set) => ({
   openPaths: [],
   setSelectedPath: (selectedPath, conversationId = null) =>
     set((state) => {
+      const sameConversation = state.selectedConversationId === conversationId;
+      const baseOpenPaths = sameConversation
+        ? state.openPaths
+        : readPersistedOpenPaths(conversationId);
+
       if (selectedPath === null) {
-        const switchedConversation =
-          conversationId !== state.selectedConversationId;
         const next = {
           selectedPath: null as string | null,
           selectedConversationId: conversationId,
-          // Drop open tabs when the active conversation changes so paths
-          // from conversation A never appear as tabs in conversation B.
-          // Callers that switch conversations should prefer
-          // `hydrateForConversation` so persisted tabs can be restored.
-          openPaths: switchedConversation ? [] : state.openPaths,
+          openPaths: baseOpenPaths,
         };
         persistOpenState(conversationId, next.openPaths, next.selectedPath);
         return next;
       }
 
-      const sameConversation = state.selectedConversationId === conversationId;
       const next = {
         selectedPath,
         selectedConversationId: conversationId,
-        openPaths: withOpenedPath(
-          state.openPaths,
-          selectedPath,
-          sameConversation,
-        ),
+        openPaths: withOpenedPath(baseOpenPaths, selectedPath),
       };
       persistOpenState(conversationId, next.openPaths, next.selectedPath);
       return next;

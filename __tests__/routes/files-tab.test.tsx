@@ -16,6 +16,7 @@ import { NavigationProvider } from "#/context/navigation-context";
 import { FILES_TAB_TREE_WIDTH_STORAGE_KEY } from "#/components/features/files-tab/files-tab-tree.constants";
 import {
   LOCAL_STORAGE_KEYS,
+  getConversationState,
   setConversationState,
 } from "#/utils/conversation-local-storage";
 
@@ -1000,5 +1001,49 @@ describe("useFilesTabStore open tabs", () => {
 
     closeOpenPath("c.ts");
     expect(useFilesTabStore.getState().selectedPath).toBe("a.ts");
+  });
+
+  it("preserves persisted open tabs when selecting a file before FilesTab hydrates", () => {
+    // Arrange
+    window.localStorage.clear();
+    setConversationState("conv-b", {
+      filesTabOpenPaths: ["a.ts", "b.ts", "c.ts"],
+      filesTabSelectedPath: "a.ts",
+    });
+
+    // Act — select a new file before hydrateForConversation runs
+    useFilesTabStore.getState().setSelectedPath("d.ts", "conv-b");
+
+    // Assert
+    expect(useFilesTabStore.getState().openPaths).toEqual([
+      "a.ts",
+      "b.ts",
+      "c.ts",
+      "d.ts",
+    ]);
+    expect(useFilesTabStore.getState().selectedPath).toBe("d.ts");
+    expect(getConversationState("conv-b").filesTabOpenPaths).toEqual([
+      "a.ts",
+      "b.ts",
+      "c.ts",
+      "d.ts",
+    ]);
+
+    // Act — switching to an already-open tab before hydration keeps all tabs
+    useFilesTabStore.setState({
+      selectedPath: null,
+      selectedConversationId: null,
+      openPaths: [],
+    });
+    useFilesTabStore.getState().setSelectedPath("b.ts", "conv-b");
+
+    // Assert
+    expect(useFilesTabStore.getState().openPaths).toEqual([
+      "a.ts",
+      "b.ts",
+      "c.ts",
+      "d.ts",
+    ]);
+    expect(useFilesTabStore.getState().selectedPath).toBe("b.ts");
   });
 });
