@@ -50,6 +50,51 @@ describe("redactMcpSecrets", () => {
     expect(redacted).toContain(REDACTED_MCP_SECRET_VALUE);
   });
 
+  it("masks both percent-encoded and decoded secret query values including plus signs", () => {
+    // Arrange
+    const server: MCPServerConfig = {
+      id: "shttp-1",
+      type: "shttp",
+      url: "https://mcp.example.com/mcp?api_key=abc%2Fdef%2B123&token=part1+part2",
+    };
+
+    // Act
+    const redactedRaw = redactMcpSecrets(
+      "connect failed for https://mcp.example.com/mcp?api_key=abc%2Fdef%2B123&token=part1+part2",
+      server,
+    );
+    const redactedDecoded = redactMcpSecrets(
+      "rejected key abc/def+123 and token part1 part2",
+      server,
+    );
+
+    // Assert
+    expect(redactedRaw).not.toContain("abc%2Fdef%2B123");
+    expect(redactedRaw).not.toContain("part1+part2");
+    expect(redactedDecoded).not.toContain("abc/def+123");
+    expect(redactedDecoded).not.toContain("part1 part2");
+  });
+
+  it("still masks password and secret query params when userinfo contains a malformed percent escape", () => {
+    // Arrange
+    const server: MCPServerConfig = {
+      id: "shttp-2",
+      type: "shttp",
+      url: "https://user%ZZ:pass%21secret@mcp.example.com/mcp?api_key=querysecret789",
+    };
+
+    // Act
+    const redacted = redactMcpSecrets(
+      "401 for https://user%ZZ:pass%21secret@mcp.example.com/mcp?api_key=querysecret789 (decoded pass!secret)",
+      server,
+    );
+
+    // Assert
+    expect(redacted).not.toContain("pass%21secret");
+    expect(redacted).not.toContain("pass!secret");
+    expect(redacted).not.toContain("querysecret789");
+  });
+
   it("does not treat the redaction placeholder or very short values as secrets", () => {
     const server: MCPServerConfig = {
       id: "stdio-0",

@@ -46,19 +46,49 @@ function addRecordValues(
   }
 }
 
+function safeDecodeUriComponent(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
 function addUrlSecrets(values: Set<string>, rawUrl: string | undefined): void {
   if (!rawUrl) return;
+  let url: URL;
   try {
-    const url = new URL(rawUrl);
-    addValue(values, url.username);
-    addValue(values, url.password);
-    addValue(values, decodeURIComponent(url.username));
-    addValue(values, decodeURIComponent(url.password));
-    url.searchParams.forEach((value, name) => {
-      if (SECRETLIKE_PARAM_NAME.test(name)) addValue(values, value);
-    });
+    url = new URL(rawUrl);
   } catch {
     // Not a parseable URL — nothing to collect.
+    return;
+  }
+  addValue(values, url.username);
+  addValue(values, url.password);
+  addValue(values, safeDecodeUriComponent(url.username));
+  addValue(values, safeDecodeUriComponent(url.password));
+  url.searchParams.forEach((value, name) => {
+    if (SECRETLIKE_PARAM_NAME.test(name)) addValue(values, value);
+  });
+  // Also collect raw (percent-encoded or `+`-bearing) query parameter values
+  // so error text echoing the raw URL verbatim is scrubbed alongside decoded values.
+  const rawQuery = url.search.startsWith("?") ? url.search.slice(1) : "";
+  if (rawQuery) {
+    for (const pair of rawQuery.split("&")) {
+      if (!pair) continue;
+      const eq = pair.indexOf("=");
+      if (eq === -1) continue;
+      const rawName = pair.slice(0, eq);
+      const rawValue = pair.slice(eq + 1);
+      const decodedName =
+        safeDecodeUriComponent(rawName.replace(/\+/g, " ")) ?? rawName;
+      if (
+        SECRETLIKE_PARAM_NAME.test(rawName) ||
+        SECRETLIKE_PARAM_NAME.test(decodedName)
+      ) {
+        addValue(values, rawValue);
+      }
+    }
   }
 }
 
