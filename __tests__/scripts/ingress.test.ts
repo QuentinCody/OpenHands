@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { server as mswServer } from "#/mocks/node";
+import { buildConfig, parseArgs } from "../../scripts/ingress.mjs";
 
 beforeAll(() => mswServer.close());
 afterAll(() => mswServer.listen({ onUnhandledFrame: "bypass" }));
@@ -969,5 +970,27 @@ describe("ingress loopback Host and Origin protection", () => {
     ).toEqual({ status: 101, upgraded: true });
     expect(backendHits).toBe(1);
     expect(backendUpgrades).toBe(1);
+  });
+});
+
+describe("ingress.mjs port configuration", () => {
+  it("uses INGRESS_PORT when --port is omitted and preserves ephemeral port 0", () => {
+    // Arrange & Act
+    const fromEnv = buildConfig(parseArgs([]), { INGRESS_PORT: "18420" });
+    const flagOverridesEnv = buildConfig(parseArgs(["--port", "19000"]), {
+      INGRESS_PORT: "18420",
+    });
+    const ephemeralFlag = buildConfig(parseArgs(["--port", "0"]), {
+      INGRESS_PORT: "18420",
+    });
+    const ephemeralEnv = buildConfig(parseArgs([]), { INGRESS_PORT: "0" });
+    const defaultPort = buildConfig(parseArgs([]), {});
+
+    // Assert
+    expect(fromEnv.port).toBe(18420);
+    expect(flagOverridesEnv.port).toBe(19000);
+    expect(ephemeralFlag.port).toBe(0);
+    expect(ephemeralEnv.port).toBe(0);
+    expect(defaultPort.port).toBe(8000);
   });
 });
