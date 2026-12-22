@@ -115,6 +115,28 @@ describe("ensureSessionAwake", () => {
     expect(api.getCalls()).toBeGreaterThanOrEqual(3);
   });
 
+  it("resumes once if the session transitions to PAUSED during polling", async () => {
+    // Arrange
+    api = await startFakeSessionsApi([
+      "SESSION_STATUS_PROVISIONING",
+      "SESSION_STATUS_PAUSED",
+      "SESSION_STATUS_PAUSED",
+      "SESSION_STATUS_READY",
+    ]);
+
+    // Act
+    const session = await ensureSessionAwake({
+      api: api.client,
+      sessionId,
+      pollIntervalMs: 10,
+    });
+
+    // Assert
+    expect(session.status).toBe("SESSION_STATUS_READY");
+    expect(api.resumeCalls()).toBe(1);
+    expect(api.getCalls()).toBeGreaterThanOrEqual(4);
+  });
+
   it("rejects immediately for a terminal session", async () => {
     api = await startFakeSessionsApi(["SESSION_STATUS_FAILED"]);
 
